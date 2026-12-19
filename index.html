@@ -342,19 +342,72 @@ body.light-mode .topbar { background: rgba(255, 255, 255, 0.94); }
 .step-card h4 { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 5px; }
 .step-card p.step-exp { font-size: 12.2px; color: var(--text-muted); margin-bottom: 6px; }
 .formula-line {
-  font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
-  font-size: 12.2px;
-  color: #e2e8f0;
-  background: rgba(15, 23, 42, 0.72);
-  padding: 5px 9px;
-  border-radius: 6px;
-  margin-top: 4px;
-  overflow-x: auto;
+  font-family: 'Cambria Math', 'STIX Two Math', 'Georgia', 'Segoe UI', serif;
+  font-size: 14.5px;
+  line-height: 2.05;
+  color: #f1f5f9;
+  background: rgba(15, 23, 42, 0.78);
+  padding: 9px 13px;
+  border-radius: 8px;
+  margin-top: 6px;
+  display: block;
+  white-space: normal;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 body.light-mode .formula-line {
   color: #0f172a;
-  background: #e2e8f0;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
 }
+/* Textbook Math Formatting (Fractions, Overbars, Radicals, Sub/Superscripts) */
+.m-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 2px 5px;
+  line-height: 1.25;
+}
+.m-num {
+  padding: 0 5px 2px 5px;
+  border-bottom: 1.4px solid currentColor;
+  text-align: center;
+}
+.m-den {
+  padding: 2px 5px 0 5px;
+  text-align: center;
+}
+.m-sqrt {
+  display: inline-flex;
+  align-items: baseline;
+  margin: 0 3px;
+}
+.m-rad { font-size: 1.15em; margin-right: 1px; }
+.m-rad-body {
+  border-top: 1.3px solid currentColor;
+  padding: 1px 4px 0 3px;
+}
+.m-bar {
+  display: inline-block;
+  border-top: 1.3px solid currentColor;
+  line-height: 1.05;
+  padding-top: 1px;
+}
+.m-text {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12.8px;
+  font-style: normal;
+  color: #cbd5e1;
+}
+body.light-mode .m-text { color: #334155; }
+.formula-line sub, .formula-line sup {
+  font-size: 0.74em;
+  line-height: 0;
+  position: relative;
+}
+.formula-line sub { bottom: -0.25em; }
+.formula-line sup { top: -0.45em; }
 
 /* AI Dropzone */
 .dropzone {
@@ -536,6 +589,7 @@ body.light-mode .formula-line {
           <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
             <div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:7px;">Or test instant textbook demos (no API key needed):</div>
             <div class="preset-row">
+              <button class="preset-btn" data-demo="ch6_triangle">Ch.6 Triangle (F6-10)</button>
               <button class="preset-btn" data-demo="ch6_flexure">Ch.6 T-Beam Bending</button>
               <button class="preset-btn" data-demo="ch7_tbeam">Ch.7 T-Beam Shear</button>
               <button class="preset-btn" data-demo="ch8_shaft">Ch.8 Shaft Combined</button>
@@ -645,6 +699,7 @@ body.light-mode .formula-line {
           <div class="card">
             <div class="card-title"><span>6.4 Flexure Formula Inputs</span><span class="badge">σ = −My / I</span></div>
             <div class="preset-row">
+              <button class="preset-btn" data-p6f="triangle">Triangle (F6-10)</button>
               <button class="preset-btn" data-p6f="tbeam">T-Beam</button>
               <button class="preset-btn" data-p6f="ibeam">I-Beam</button>
               <button class="preset-btn" data-p6f="rect">Rectangle</button>
@@ -654,6 +709,8 @@ body.light-mode .formula-line {
             <div class="field">
               <label for="c6f_type">Cross-Section Shape</label>
               <select id="c6f_type">
+                <option value="triangle">Triangle (Base at Bottom)</option>
+                <option value="inv_triangle">Inverted Triangle (Apex at Bottom)</option>
                 <option value="tbeam">T-Beam (Unsymmetric)</option>
                 <option value="ibeam">Wide-Flange / I-Beam</option>
                 <option value="rect">Rectangular Beam</option>
@@ -794,6 +851,8 @@ body.light-mode .formula-line {
                 <option value="ibeam">Wide-Flange / I-Beam</option>
                 <option value="tbeam">T-Beam (Unsymmetric)</option>
                 <option value="rect">Rectangular Beam</option>
+                <option value="triangle">Triangle (Base at Bottom)</option>
+                <option value="inv_triangle">Inverted Triangle</option>
                 <option value="box">Hollow Box Section</option>
                 <option value="circle">Solid Circular Shaft</option>
                 <option value="hollow_circle">Hollow Circular Pipe</option>
@@ -1418,31 +1477,65 @@ body.light-mode .formula-line {
     const E_MPa = E_GPa * 1000;
     const rho_m = Math.abs(M_Nmm) > 1e-6 ? (E_MPa * sec.I) / (Math.abs(M_Nmm) * 1000) : Infinity;
 
+    // Build detailed, unabridged Hibbeler-style step-by-step calculation (with LaTeX fractions rendered cleanly!)
+    const geomFormulas = [];
+    if (sec.type === 'triangle' || sec.type === 'inv_triangle') {
+      const bVal = Math.max(2, Number(cfg.b) || 300);
+      const hVal = sec.H;
+      geomFormulas.push(`A = \\frac{1}{2} b h = \\frac{1}{2}(${fmt(bVal, 1)}\\text{ mm})(${fmt(hVal, 1)}\\text{ mm}) = ${fmt(sec.A, 1)}\\text{ mm}^2`);
+      geomFormulas.push(sec.type === 'triangle'
+        ? `\\bar{y} = \\frac{h}{3} = \\frac{${fmt(hVal, 1)}}{3} = ${fmt(cBot, 2)}\\text{ mm}\\text{ (from base datum } y = 0\\text{)}`
+        : `\\bar{y} = \\frac{2h}{3} = \\frac{2(${fmt(hVal, 1)})}{3} = ${fmt(cBot, 2)}\\text{ mm}\\text{ (from bottom vertex datum } y = 0\\text{)}`);
+      geomFormulas.push(`c_{\\text{top}} = h - \\bar{y} = ${fmt(hVal, 1)} - ${fmt(cBot, 2)} = ${fmt(cTop, 2)}\\text{ mm}, \\quad c_{\\text{bot}} = \\bar{y} = ${fmt(cBot, 2)}\\text{ mm}`);
+      geomFormulas.push(`I = \\frac{1}{36} b h^3 = \\frac{1}{36}(${fmt(bVal, 1)})(${fmt(hVal, 1)})^3 = ${fmtSci(sec.I, 4)}\\text{ mm}^4 = ${fmtSci(sec.I * 1e-12, 4)}\\text{ m}^4`);
+    } else if (sec.type === 'rect') {
+      const bVal = Math.max(1, Number(cfg.b) || 100);
+      geomFormulas.push(`A = b \\cdot h = (${fmt(bVal, 1)})(${fmt(sec.H, 1)}) = ${fmt(sec.A, 1)}\\text{ mm}^2, \\quad \\bar{y} = \\frac{h}{2} = ${fmt(cBot, 2)}\\text{ mm}`);
+      geomFormulas.push(`c_{\\text{top}} = c_{\\text{bot}} = ${fmt(cTop, 2)}\\text{ mm}`);
+      geomFormulas.push(`I = \\frac{1}{12} b h^3 = \\frac{1}{12}(${fmt(bVal, 1)})(${fmt(sec.H, 1)})^3 = ${fmtSci(sec.I, 4)}\\text{ mm}^4`);
+    } else if (sec.type === 'circle') {
+      const rVal = sec.H / 2;
+      geomFormulas.push(`A = \\pi r^2 = \\pi(${fmt(rVal, 1)})^2 = ${fmt(sec.A, 1)}\\text{ mm}^2, \\quad \\bar{y} = c_{\\text{top}} = c_{\\text{bot}} = r = ${fmt(rVal, 2)}\\text{ mm}`);
+      geomFormulas.push(`I = \\frac{\\pi}{4} r^4 = \\frac{\\pi}{4}(${fmt(rVal, 1)})^4 = ${fmtSci(sec.I, 4)}\\text{ mm}^4`);
+    } else if (sec.type === 'hollow_circle') {
+      const ro = sec.H / 2, ri = (Number(cfg.di) || 90) / 2;
+      geomFormulas.push(`A = \\pi(r_o^2 - r_i^2) = \\pi(${fmt(ro, 1)}^2 - ${fmt(ri, 1)}^2) = ${fmt(sec.A, 1)}\\text{ mm}^2, \\quad c_{\\text{top}} = c_{\\text{bot}} = ${fmt(ro, 2)}\\text{ mm}`);
+      geomFormulas.push(`I = \\frac{\\pi}{4}(r_o^4 - r_i^4) = \\frac{\\pi}{4}(${fmt(ro, 1)}^4 - ${fmt(ri, 1)}^4) = ${fmtSci(sec.I, 4)}\\text{ mm}^4`);
+    } else {
+      // Composite rectangular strips: show EVERY strip's A_i, y_i, and Parallel-Axis Theorem term!
+      const ayTerms = sec.strips.map(s => `(${fmt(s.A, 0)})(${fmt(s.yc, 1)})`).join(' + ');
+      const aTerms = sec.strips.map(s => fmt(s.A, 0)).join(' + ');
+      geomFormulas.push(`\\bar{y} = \\frac{\\Sigma \\tilde{y} A}{\\Sigma A} = \\frac{${ayTerms}}{${aTerms}} = \\frac{${fmt(sec.A * sec.yBar, 0)}}{${fmt(sec.A, 0)}} = ${fmt(cBot, 2)}\\text{ mm}`);
+      geomFormulas.push(`c_{\\text{top}} = H - \\bar{y} = ${fmt(sec.H, 1)} - ${fmt(cBot, 2)} = ${fmt(cTop, 2)}\\text{ mm}, \\quad c_{\\text{bot}} = \\bar{y} = ${fmt(cBot, 2)}\\text{ mm}`);
+      for (const s of sec.strips) {
+        const dVal = Math.abs(s.yc - sec.yBar);
+        geomFormulas.push(`I_{\\text{${s.name}}} = \\frac{1}{12}(${fmt(s.b, 1)})(${fmt(s.h, 1)})^3 + (${fmt(s.A, 0)})(${fmt(dVal, 2)})^2 = ${fmtSci(s.I_na, 4)}\\text{ mm}^4`);
+      }
+      geomFormulas.push(`I_{\\text{total}} = \\Sigma I_i = ${fmtSci(sec.I, 4)}\\text{ mm}^4 = ${fmtSci(sec.I * 1e-12, 4)}\\text{ m}^4`);
+    }
+    geomFormulas.push(`S_{\\text{top}} = \\frac{I}{c_{\\text{top}}} = \\frac{${fmtSci(sec.I, 4)}}{${fmt(cTop, 2)}} = ${fmtSci(S_top, 4)}\\text{ mm}^3, \\quad S_{\\text{bot}} = \\frac{I}{c_{\\text{bot}}} = \\frac{${fmtSci(sec.I, 4)}}{${fmt(cBot, 2)}} = ${fmtSci(S_bot, 4)}\\text{ mm}^3`);
+
     const steps = [
       {
-        title: 'Step 1 — Neutral Axis (ȳ), Moment of Inertia (I) & Section Modulus (S)',
-        formulas: [
-          `Total Area A = ${fmt(sec.A, 1)} mm² | Total Height H = ${fmt(sec.H, 1)} mm`,
-          `Centroid from bottom: c_bot = ȳ = ${fmt(cBot, 2)} mm | Distance to top: c_top = ${fmt(cTop, 2)} mm`,
-          `Moment of Inertia about N.A.: I = ${fmtSci(sec.I, 4)} mm⁴`,
-          `Section Moduli: S_top = I / c_top = ${fmtSci(S_top, 4)} mm³, S_bot = I / c_bot = ${fmtSci(S_bot, 4)} mm³`
-        ]
+        title: 'Step 1 — Centroid (ȳ), Extreme Distances (c_top, c_bot) & Moment of Inertia (I)',
+        explanation: 'Measure datum y = 0 at the bottom edge, locate the Neutral Axis (N.A.), and compute I about the N.A.',
+        formulas: geomFormulas
       },
       {
-        title: 'Step 2 — Flexure Formula σ = −(M · y) / I (Hibbeler Sec. 6.4)',
+        title: 'Step 2 — Flexure Formula σ = −My / I at Extreme Fibers (Hibbeler Sec. 6.4)',
+        explanation: `Convert M = ${fmt(M_kNm, 3)} kN·m = ${fmtSci(M_Nmm, 4)} N·mm (${M_kNm >= 0 ? 'positive sagging: top in Compression, bottom in Tension' : 'negative hogging: top in Tension, bottom in Compression'}).`,
         formulas: [
-          `Internal Bending Moment: M = ${fmt(M_kNm, 3)} kN·m = ${fmtSci(M_Nmm, 4)} N·mm (${M_kNm >= 0 ? 'Positive / Sagging' : 'Negative / Hogging'})`,
-          `Top Fiber (y = +${fmt(cTop, 2)} mm): σ_top = −(${fmtSci(M_Nmm, 4)})(${fmt(cTop, 2)}) / ${fmtSci(sec.I, 4)} = ${fmt(sigTop, 3)} MPa (${sigTop >= 0 ? 'Tension' : 'Compression'})`,
-          `Bottom Fiber (y = −${fmt(cBot, 2)} mm): σ_bot = −(${fmtSci(M_Nmm, 4)})(−${fmt(cBot, 2)}) / ${fmtSci(sec.I, 4)} = ${fmt(sigBot, 3)} MPa (${sigBot >= 0 ? 'Tension' : 'Compression'})`,
-          `At Query Height y = ${fmt(yQuery, 2)} mm: σ(y) = ${fmt(sigY, 3)} MPa`
+          `\\sigma_{\\text{top}} = -\\frac{M \\cdot c_{\\text{top}}}{I} = -\\frac{(${fmtSci(M_Nmm, 4)}\\text{ N}\\cdot\\text{mm})(${fmt(cTop, 2)}\\text{ mm})}{${fmtSci(sec.I, 4)}\\text{ mm}^4} = ${fmt(sigTop, 2)}\\text{ MPa (${sigTop >= 0 ? 'Tension' : 'Compression'})}`,
+          `\\sigma_{\\text{bot}} = -\\frac{M(-c_{\\text{bot}})}{I} = +\\frac{(${fmtSci(M_Nmm, 4)}\\text{ N}\\cdot\\text{mm})(${fmt(cBot, 2)}\\text{ mm})}{${fmtSci(sec.I, 4)}\\text{ mm}^4} = ${fmt(sigBot, 2)}\\text{ MPa (${sigBot >= 0 ? 'Tension' : 'Compression'})}`,
+          `\\sigma(y = ${fmt(yQuery, 2)}\\text{ mm}) = -\\frac{(${fmtSci(M_Nmm, 4)})(${fmt(yQuery, 2)})}{${fmtSci(sec.I, 4)}} = ${fmt(sigY, 2)}\\text{ MPa}`
         ]
       },
       {
         title: 'Step 3 — Radius of Curvature (Sec. 6.3) & Stress Concentration (Sec. 6.9)',
         formulas: [
-          `Maximum Nominal Bending Stress: σ_max = Mc / I = ${fmt(sigMaxAbs, 3)} MPa`,
-          ...(Kt > 1.001 ? [`With Stress Concentration Factor K = ${fmt(Kt, 2)}: σ_peak = K · σ_max = ${fmt(sigPeakKt, 3)} MPa`] : []),
-          `Radius of Curvature (E = ${fmt(E_GPa, 1)} GPa): ρ = EI / |M| = ${Number.isFinite(rho_m) ? fmt(rho_m, 2) + ' m' : '∞ (straight)'}`
+          `\\sigma_{\\max} = \\frac{|M| c_{\\max}}{I} = ${fmt(sigMaxAbs, 2)}\\text{ MPa}`,
+          ...(Kt > 1.001 ? [`\\sigma_{\\text{peak}} = K \\cdot \\sigma_{\\max} = (${fmt(Kt, 2)})(${fmt(sigMaxAbs, 2)}) = ${fmt(sigPeakKt, 2)}\\text{ MPa}`] : []),
+          `\\rho = \\frac{E I}{|M|} = \\frac{(${fmt(E_GPa, 1)} \\times 10^3\\text{ MPa})(${fmtSci(sec.I, 4)}\\text{ mm}^4)}{${fmtSci(Math.abs(M_Nmm), 4)}\\text{ N}\\cdot\\text{mm}} = ${Number.isFinite(rho_m) ? fmt(rho_m, 2) + '\\text{ m}' : '\\infty'}`
         ]
       }
     ];
@@ -1694,6 +1787,14 @@ body.light-mode .formula-line {
       yBar = ro;
       I = (Math.PI / 4) * (Math.pow(ro, 4) - Math.pow(ri, 4));
       strips = [];
+    } else if (type === 'triangle' || type === 'inv_triangle') {
+      const b = Math.max(2, Number(cfg.b) || 300);
+      const h = Math.max(2, Number(cfg.h) || 300);
+      H = h; maxB = b;
+      A = 0.5 * b * h;
+      yBar = type === 'triangle' ? h / 3 : (2 * h) / 3;
+      I = (b * Math.pow(h, 3)) / 36;
+      strips = []; // handled analytically with exact triangle formulas
     } else if (type === 'ibeam') {
       const bf = Math.max(2, Number(cfg.bf) || 150);
       const tf = Math.max(1, Number(cfg.tf) || 20);
@@ -1784,6 +1885,42 @@ body.light-mode .formula-line {
         const Aprime = Math.max(0, Ao - Ai);
         const yBarPrime = Aprime > 1e-6 ? Q / Aprime : y;
         return { yNA: y, yAbs, Q, t, Aprime, yBarPrime };
+      }
+
+      if (type === 'triangle' || type === 'inv_triangle') {
+        const b = Math.max(2, Number(cfg.b) || 300);
+        const h = H;
+        // Width at yAbs: upright triangle tapers linearly from b at y=0 to 0 at y=h
+        const t = type === 'triangle' ? b * (1 - yAbs / h) : b * (yAbs / h);
+        const useAbove = yNA >= -1e-9;
+        let Aprime = 0, Q = 0;
+        if (type === 'triangle') {
+          // Top sub-triangle above yAbs has height h' = h - yAbs, base t, centroid at yAbs + h'/3
+          const hp = Math.max(0, h - yAbs);
+          const aTop = 0.5 * t * hp;
+          const ycTop = yAbs + hp / 3;
+          if (useAbove) {
+            Aprime = aTop;
+            Q = Math.abs(aTop * (ycTop - yBar));
+          } else {
+            Aprime = Math.max(0, A - aTop);
+            // Total Q about NA is 0, so |Q_below| = |Q_above|
+            Q = Math.abs(aTop * (ycTop - yBar));
+          }
+        } else {
+          // Inverted triangle: bottom sub-triangle below yAbs has height yAbs, base t, centroid at (2/3)*yAbs
+          const aBot = 0.5 * t * yAbs;
+          const ycBot = (2 / 3) * yAbs;
+          if (!useAbove) {
+            Aprime = aBot;
+            Q = Math.abs(aBot * (yBar - ycBot));
+          } else {
+            Aprime = Math.max(0, A - aBot);
+            Q = Math.abs(aBot * (yBar - ycBot));
+          }
+        }
+        const yBarPrime = Aprime > 1e-6 ? Q / Aprime : Math.abs(yNA);
+        return { yNA, yAbs, Q, t, Aprime, yBarPrime, useAbove };
       }
 
       // Layered strips: integrate area ABOVE yAbs (if yNA >= 0) or BELOW yAbs (if yNA < 0)
@@ -2890,51 +3027,61 @@ body.light-mode .formula-line {
   function renderCh6FlexureSketch(res) {
     const uid = nextUid();
     const sec = res.sec;
-    const W = 680, Hsvg = 330;
-    const cxSec = 175;
-    const topPad = 50, botPad = 42;
+    const W = 760, Hsvg = 370;
+    const cxSec = 195;
+    const topPad = 58, botPad = 56;
     const drawH = Hsvg - topPad - botPad;
-    const scale = Math.min(drawH / sec.H, 180 / sec.maxB);
+    const scale = Math.min(drawH / sec.H, 165 / sec.maxB);
     const botY = topPad + (drawH + sec.H * scale) / 2;
     const toY = yAbs => botY - yAbs * scale;
 
+    const topYpx = toY(sec.H);
+    const botYpx = toY(0);
+    const naYpx = toY(sec.yBar);
+    const qYpx = toY(sec.yBar + res.yQuery);
+    const halfMaxPx = (sec.maxB * scale) / 2;
+
     let shapeSvg = '';
-    if (sec.type === 'circle' || sec.type === 'hollow_circle') {
+    if (sec.type === 'triangle') {
+      const bw = sec.maxB * scale;
+      shapeSvg += `<polygon points="${cxSec},${topYpx.toFixed(1)} ${(cxSec - bw / 2).toFixed(1)},${botYpx.toFixed(1)} ${(cxSec + bw / 2).toFixed(1)},${botYpx.toFixed(1)}" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2.2"/>`;
+    } else if (sec.type === 'inv_triangle') {
+      const bw = sec.maxB * scale;
+      shapeSvg += `<polygon points="${(cxSec - bw / 2).toFixed(1)},${topYpx.toFixed(1)} ${(cxSec + bw / 2).toFixed(1)},${topYpx.toFixed(1)} ${cxSec},${botYpx.toFixed(1)}" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2.2"/>`;
+    } else if (sec.type === 'circle' || sec.type === 'hollow_circle') {
       const roPx = (sec.H / 2) * scale;
       const cy = toY(sec.H / 2);
       const riPx = sec.type === 'hollow_circle' ? ((Number(sec.cfg.di) || 90) / 2) * scale : 0;
-      shapeSvg += `<circle cx="${cxSec}" cy="${cy}" r="${roPx}" fill="#1e293b" stroke="#64748b" stroke-width="2"/>`;
-      if (riPx > 0) shapeSvg += `<circle cx="${cxSec}" cy="${cy}" r="${riPx}" fill="#0f172a" stroke="#64748b" stroke-width="1.8"/>`;
+      shapeSvg += `<circle cx="${cxSec}" cy="${cy.toFixed(1)}" r="${roPx.toFixed(1)}" fill="rgba(52,211,153,0.15)" stroke="#34d399" stroke-width="2.2"/>`;
+      if (riPx > 0) shapeSvg += `<circle cx="${cxSec}" cy="${cy.toFixed(1)}" r="${riPx.toFixed(1)}" fill="#0f172a" stroke="#34d399" stroke-width="1.8"/>`;
     } else {
       for (const s of sec.strips) {
         const yTop = toY(s.y1), yBot = toY(s.y0), sh = Math.max(1, yBot - yTop);
         if (s.isHollow) {
           const ow = s.outerB * scale, ww = s.wallT * scale;
-          shapeSvg += `<rect x="${cxSec - ow / 2}" y="${yTop}" width="${ww}" height="${sh}" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>`;
-          shapeSvg += `<rect x="${cxSec + ow / 2 - ww}" y="${yTop}" width="${ww}" height="${sh}" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>`;
+          shapeSvg += `<rect x="${(cxSec - ow / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${ww.toFixed(1)}" height="${sh.toFixed(1)}" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2"/>`;
+          shapeSvg += `<rect x="${(cxSec + ow / 2 - ww).toFixed(1)}" y="${yTop.toFixed(1)}" width="${ww.toFixed(1)}" height="${sh.toFixed(1)}" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2"/>`;
         } else {
           const w = s.b * scale;
-          shapeSvg += `<rect x="${cxSec - w / 2}" y="${yTop}" width="${w}" height="${sh}" fill="#1e293b" stroke="#64748b" stroke-width="1.8"/>`;
+          shapeSvg += `<rect x="${(cxSec - w / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${sh.toFixed(1)}" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2"/>`;
         }
       }
     }
 
-    const naYpx = toY(sec.yBar);
-    const topYpx = toY(sec.H);
-    const botYpx = toY(0);
-    const qYpx = toY(sec.yBar + res.yQuery);
+    // Middle dimension zone (c_top & c_bot double arrows)
+    const dimMidX = 325;
+    const yBarArrowX = Math.max(66, cxSec - halfMaxPx - 36);
 
-    // Right side: Linear Bending Stress Distribution sigma(y) (axis at x = 480; +tension RIGHT, -compression LEFT)
-    const axX = 490;
+    // Right side: Linear Bending Stress Distribution (axis at x = 595; Compression LEFT in blue, Tension RIGHT in amber)
+    const axX = 595;
     const maxS = Math.max(res.sigMaxAbs, 1);
-    const maxW = 115;
+    const maxW = 102;
     const toSX = sVal => axX + (sVal / maxS) * maxW;
 
     const topSX = toSX(res.sigTop);
     const botSX = toSX(res.sigBot);
     const qSX = toSX(res.sigY);
 
-    // Draw stress arrows (red compression, blue tension)
     let arrSvg = '';
     const nRows = 7;
     for (let i = 0; i <= nRows; i++) {
@@ -2944,47 +3091,96 @@ body.light-mode .formula-line {
       if (Math.abs(sVal) < maxS * 0.08) continue;
       const yy = toY(yAbs);
       const sx = toSX(sVal);
-      const col = sVal >= 0 ? '#38bdf8' : '#f43f5e';
-      const mk = sVal >= 0 ? `arr-blue-${uid}` : `arr-red-${uid}`;
-      if (sVal >= 0) {
+      const isTens = sVal >= 0;
+      const col = isTens ? '#f59e0b' : '#60a5fa';
+      const mk = isTens ? `arr-amber-${uid}` : `arr-blue-${uid}`;
+      if (isTens) {
         arrSvg += `<line x1="${axX}" y1="${yy.toFixed(1)}" x2="${(sx - 2).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${col}" stroke-width="1.6" marker-end="url(#${mk})"/>`;
       } else {
-        arrSvg += `<line x1="${sx.toFixed(1)}" y1="${yy.toFixed(1)}" x2="${(axX - 2).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${col}" stroke-width="1.6" marker-end="url(#${mk})"/>`;
+        arrSvg += `<line x1="${axX}" y1="${yy.toFixed(1)}" x2="${(sx + 2).toFixed(1)}" y2="${yy.toFixed(1)}" stroke="${col}" stroke-width="1.6" marker-end="url(#${mk})"/>`;
       }
     }
 
+    const topTag = res.sigTop < 0 ? '(C)' : '(T)';
+    const botTag = res.sigBot < 0 ? '(C)' : '(T)';
+    const topSub = sec.type === 'triangle' ? `(2h/3, ${res.sigTop < 0 ? 'comp.' : 'tens.'})`
+      : (sec.type === 'inv_triangle' ? `(h/3, ${res.sigTop < 0 ? 'comp.' : 'tens.'})` : `(${res.sigTop < 0 ? 'comp.' : 'tens.'})`);
+    const botSub = sec.type === 'triangle' ? `(h/3, ${res.sigBot < 0 ? 'comp.' : 'tens.'})`
+      : (sec.type === 'inv_triangle' ? `(2h/3, ${res.sigBot < 0 ? 'comp.' : 'tens.'})` : `(${res.sigBot < 0 ? 'comp.' : 'tens.'})`);
+
+    const topCol = res.sigTop < 0 ? '#60a5fa' : '#f59e0b';
+    const topFill = res.sigTop < 0 ? 'rgba(96,165,250,0.22)' : 'rgba(245,158,11,0.22)';
+    const botCol = res.sigBot < 0 ? '#60a5fa' : '#f59e0b';
+    const botFill = res.sigBot < 0 ? 'rgba(96,165,250,0.22)' : 'rgba(245,158,11,0.22)';
+
     return `<svg viewBox="0 0 ${W} ${Hsvg}" class="eng-svg" xmlns="http://www.w3.org/2000/svg">
       ${svgDefs(uid)}
-      <text x="${cxSec}" y="22" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">Cross-Section (N.A. &amp; Extreme Fibers)</text>
-      <text x="${axX}" y="22" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">Linear Bending Stress σ = −My / I</text>
+      <text x="${cxSec}" y="22" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700">Cross-Section (${fmt(sec.maxB, 0)} × ${fmt(sec.H, 0)} mm)</text>
+      <text x="${axX - 18}" y="22" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700">Bending Stress (M = ${fmt(res.M_kNm, 1)} kN·m)</text>
 
+      <!-- Vertical symmetry axis through cross-section -->
+      <line x1="${cxSec}" y1="${(topYpx - 12).toFixed(1)}" x2="${cxSec}" y2="${(botYpx + 12).toFixed(1)}" stroke="#475569" stroke-width="1.2" stroke-dasharray="4,4"/>
+
+      <!-- Dotted projection lines from top & bottom fibers to stress diagram -->
+      <line x1="${cxSec}" y1="${topYpx.toFixed(1)}" x2="${axX}" y2="${topYpx.toFixed(1)}" stroke="#60a5fa" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="3,4"/>
+      <line x1="${(cxSec + halfMaxPx).toFixed(1)}" y1="${botYpx.toFixed(1)}" x2="${axX}" y2="${botYpx.toFixed(1)}" stroke="#f59e0b" stroke-width="1" stroke-opacity="0.55" stroke-dasharray="3,4"/>
+
+      <!-- Cross-section geometry -->
       ${shapeSvg}
 
-      <!-- Neutral Axis -->
-      <line x1="40" y1="${naYpx.toFixed(1)}" x2="${W - 22}" y2="${naYpx.toFixed(1)}" stroke="#34d399" stroke-width="1.4" stroke-dasharray="6,4"/>
-      <text x="44" y="${(naYpx - 5).toFixed(1)}" fill="#34d399" font-size="11" font-weight="700">N.A. (ȳ=${fmt(sec.yBar, 1)})</text>
+      <!-- Blue Datum (y = 0) line on bottom left -->
+      <line x1="22" y1="${botYpx.toFixed(1)}" x2="${(cxSec - halfMaxPx + 4).toFixed(1)}" y2="${botYpx.toFixed(1)}" stroke="#3b82f6" stroke-width="1.8"/>
+      <text x="24" y="${(botYpx + 15).toFixed(1)}" fill="#60a5fa" font-size="11" font-weight="700">Datum</text>
+      <text x="24" y="${(botYpx + 28).toFixed(1)}" fill="#60a5fa" font-size="11">(y = 0)</text>
 
-      <!-- c_top and c_bot labels -->
-      <text x="34" y="${((topYpx + naYpx) / 2).toFixed(1)}" fill="#94a3b8" font-size="10.5">c_t=${fmt(res.cTop, 1)}</text>
-      <text x="34" y="${((botYpx + naYpx) / 2).toFixed(1)}" fill="#94a3b8" font-size="10.5">c_b=${fmt(res.cBot, 1)}</text>
+      <!-- y-bar vertical double arrow from Datum to N.A. -->
+      <line x1="${yBarArrowX.toFixed(1)}" y1="${(botYpx - 3).toFixed(1)}" x2="${yBarArrowX.toFixed(1)}" y2="${(naYpx + 3).toFixed(1)}" stroke="#60a5fa" stroke-width="1.8" marker-start="url(#arr-blue-${uid})" marker-end="url(#arr-blue-${uid})"/>
+      <text x="${(yBarArrowX - 8).toFixed(1)}" y="${((botYpx + naYpx) / 2 - 2).toFixed(1)}" text-anchor="end" fill="#60a5fa" font-size="12" font-weight="700">ȳ</text>
+      <text x="${(yBarArrowX - 8).toFixed(1)}" y="${((botYpx + naYpx) / 2 + 12).toFixed(1)}" text-anchor="end" fill="#60a5fa" font-size="11">${fmt(sec.yBar, 1)}</text>
 
-      <!-- Stress Profile Triangles -->
-      <line x1="${axX}" y1="${topYpx - 10}" x2="${axX}" y2="${botYpx + 10}" stroke="#94a3b8" stroke-width="1.8"/>
-      <polygon points="${axX},${topYpx} ${topSX.toFixed(1)},${topYpx} ${axX},${naYpx}" fill="${res.sigTop >= 0 ? 'rgba(56,189,248,0.22)' : 'rgba(244,63,94,0.22)'}" stroke="${res.sigTop >= 0 ? '#38bdf8' : '#f43f5e'}" stroke-width="2"/>
-      <polygon points="${axX},${botYpx} ${botSX.toFixed(1)},${botYpx} ${axX},${naYpx}" fill="${res.sigBot >= 0 ? 'rgba(56,189,248,0.22)' : 'rgba(244,63,94,0.22)'}" stroke="${res.sigBot >= 0 ? '#38bdf8' : '#f43f5e'}" stroke-width="2"/>
+      <!-- Base width b dimension arrow underneath cross-section -->
+      <line x1="${(cxSec - halfMaxPx).toFixed(1)}" y1="${(botYpx + 18).toFixed(1)}" x2="${(cxSec + halfMaxPx).toFixed(1)}" y2="${(botYpx + 18).toFixed(1)}" stroke="#94a3b8" stroke-width="1.3" marker-start="url(#arr-muted-${uid})" marker-end="url(#arr-muted-${uid})"/>
+      <line x1="${(cxSec - halfMaxPx).toFixed(1)}" y1="${(botYpx + 4).toFixed(1)}" x2="${(cxSec - halfMaxPx).toFixed(1)}" y2="${(botYpx + 24).toFixed(1)}" stroke="#64748b" stroke-width="1"/>
+      <line x1="${(cxSec + halfMaxPx).toFixed(1)}" y1="${(botYpx + 4).toFixed(1)}" x2="${(cxSec + halfMaxPx).toFixed(1)}" y2="${(botYpx + 24).toFixed(1)}" stroke="#64748b" stroke-width="1"/>
+      <text x="${cxSec}" y="${(botYpx + 35).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-weight="600">${fmt(sec.maxB, 0)} mm</text>
+
+      <!-- Horizontal dashed Neutral Axis across entire drawing -->
+      <line x1="${(yBarArrowX - 10).toFixed(1)}" y1="${naYpx.toFixed(1)}" x2="${W - 22}" y2="${naYpx.toFixed(1)}" stroke="#60a5fa" stroke-width="1.7" stroke-dasharray="7,5"/>
+
+      <!-- Centroid dot C on N.A. -->
+      <circle cx="${cxSec}" cy="${naYpx.toFixed(1)}" r="5.5" fill="#3b82f6" stroke="#f8fafc" stroke-width="1.8"/>
+      <text x="${cxSec}" y="${(naYpx - 10).toFixed(1)}" text-anchor="middle" fill="#93c5fd" font-size="11.5" font-weight="700">C on N.A.</text>
+
+      <!-- Middle Dimension Arrows: c_top (blue) and c_bot (amber) -->
+      <line x1="${dimMidX}" y1="${(topYpx + 3).toFixed(1)}" x2="${dimMidX}" y2="${(naYpx - 3).toFixed(1)}" stroke="#60a5fa" stroke-width="2" marker-start="url(#arr-blue-${uid})" marker-end="url(#arr-blue-${uid})"/>
+      <text x="${dimMidX + 10}" y="${((topYpx + naYpx) / 2 - 2).toFixed(1)}" fill="#60a5fa" font-size="12" font-weight="700">c_top = ${fmt(res.cTop, 1)} mm</text>
+      <text x="${dimMidX + 10}" y="${((topYpx + naYpx) / 2 + 13).toFixed(1)}" fill="#94a3b8" font-size="11">${topSub}</text>
+
+      <line x1="${dimMidX}" y1="${(naYpx + 3).toFixed(1)}" x2="${dimMidX}" y2="${(botYpx - 3).toFixed(1)}" stroke="#f59e0b" stroke-width="2" marker-start="url(#arr-amber-${uid})" marker-end="url(#arr-amber-${uid})"/>
+      <text x="${dimMidX + 10}" y="${((naYpx + botYpx) / 2 - 2).toFixed(1)}" fill="#fbbf24" font-size="12" font-weight="700">c_bot = ${fmt(res.cBot, 1)} mm</text>
+      <text x="${dimMidX + 10}" y="${((naYpx + botYpx) / 2 + 13).toFixed(1)}" fill="#94a3b8" font-size="11">${botSub}</text>
+
+      <!-- Stress Distribution Triangles -->
+      <line x1="${axX}" y1="${(topYpx - 4).toFixed(1)}" x2="${axX}" y2="${(botYpx + 4).toFixed(1)}" stroke="#94a3b8" stroke-width="2"/>
+      <polygon points="${axX},${topYpx.toFixed(1)} ${topSX.toFixed(1)},${topYpx.toFixed(1)} ${axX},${naYpx.toFixed(1)}" fill="${topFill}" stroke="${topCol}" stroke-width="2.2"/>
+      <polygon points="${axX},${botYpx.toFixed(1)} ${botSX.toFixed(1)},${botYpx.toFixed(1)} ${axX},${naYpx.toFixed(1)}" fill="${botFill}" stroke="${botCol}" stroke-width="2.2"/>
       ${arrSvg}
 
-      <!-- Top & Bottom stress labels -->
-      <text x="${topSX.toFixed(1)}" y="${(topYpx - 8).toFixed(1)}" text-anchor="middle" fill="${res.sigTop >= 0 ? '#38bdf8' : '#fb7185'}" font-size="11.5" font-weight="700">σ_top = ${fmt(res.sigTop, 2)} MPa</text>
-      <text x="${botSX.toFixed(1)}" y="${(botYpx + 16).toFixed(1)}" text-anchor="middle" fill="${res.sigBot >= 0 ? '#38bdf8' : '#fb7185'}" font-size="11.5" font-weight="700">σ_bot = ${fmt(res.sigBot, 2)} MPa</text>
+      <!-- Zero stress point at N.A. -->
+      <circle cx="${axX}" cy="${naYpx.toFixed(1)}" r="4" fill="#60a5fa" stroke="#0f172a" stroke-width="1.4"/>
+      <text x="${axX + 8}" y="${(naYpx - 7).toFixed(1)}" fill="#cbd5e1" font-size="11.5" font-weight="700">σ = 0</text>
+
+      <!-- Top & Bottom Peak Stress Labels -->
+      <text x="${((axX + topSX) / 2).toFixed(1)}" y="${(topYpx - 10).toFixed(1)}" text-anchor="middle" fill="${topCol}" font-size="12.5" font-weight="800">${fmt(Math.abs(res.sigTop), 2)} MPa ${topTag}</text>
+      <text x="${((axX + botSX) / 2).toFixed(1)}" y="${(botYpx + 20).toFixed(1)}" text-anchor="middle" fill="${botCol}" font-size="12.5" font-weight="800">${fmt(Math.abs(res.sigBot), 2)} MPa ${botTag}</text>
 
       ${Math.abs(res.yQuery) > 1 ? `
-        <line x1="${cxSec - 60}" y1="${qYpx.toFixed(1)}" x2="${qSX.toFixed(1)}" y2="${qYpx.toFixed(1)}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,3"/>
-        <circle cx="${qSX.toFixed(1)}" cy="${qYpx.toFixed(1)}" r="4.5" fill="#f59e0b"/>
-        <text x="${(qSX + (res.sigY >= 0 ? 8 : -8)).toFixed(1)}" y="${(qYpx + 4).toFixed(1)}" text-anchor="${res.sigY >= 0 ? 'start' : 'end'}" fill="#fbbf24" font-size="11" font-weight="700">σ(${fmt(res.yQuery, 0)})=${fmt(res.sigY, 2)}</text>
+        <line x1="${cxSec}" y1="${qYpx.toFixed(1)}" x2="${qSX.toFixed(1)}" y2="${qYpx.toFixed(1)}" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <circle cx="${qSX.toFixed(1)}" cy="${qYpx.toFixed(1)}" r="4.5" fill="#34d399"/>
+        <text x="${(qSX + (res.sigY >= 0 ? 8 : -8)).toFixed(1)}" y="${(qYpx + 4).toFixed(1)}" text-anchor="${res.sigY >= 0 ? 'start' : 'end'}" fill="#34d399" font-size="11" font-weight="700">σ(${fmt(res.yQuery, 0)})=${fmt(res.sigY, 2)}</text>
       ` : ''}
 
-      <text x="${W / 2}" y="${Hsvg - 9}" text-anchor="middle" fill="#94a3b8" font-size="11">M = ${fmt(res.M_kNm, 2)} kN·m | Red = Compression (−) | Blue = Tension (+) | I = ${fmt(sec.I / 1e6, 2)}×10⁶ mm⁴</text>
+      <text x="${W / 2}" y="${Hsvg - 9}" text-anchor="middle" fill="#94a3b8" font-size="10.8">I = ${fmt(sec.I / 1e6, 2)}×10⁶ mm⁴ | Blue = Compression (C) | Gold = Tension (T) | N.A. at ȳ = ${fmt(sec.yBar, 1)} mm from Datum</text>
     </svg>`;
   }
 
@@ -3220,7 +3416,20 @@ body.light-mode .formula-line {
     const cutYAbs = res.atYWeb.yAbs;
     const useAbove = res.atYWeb.useAbove !== false;
 
-    if (sec.type === 'circle' || sec.type === 'hollow_circle') {
+    if (sec.type === 'triangle' || sec.type === 'inv_triangle') {
+      const bw = sec.maxB * scale;
+      const topY = toY(sec.H), botY0 = toY(0);
+      const pts = sec.type === 'triangle'
+        ? `${cxSec},${topY.toFixed(1)} ${(cxSec - bw / 2).toFixed(1)},${botY0.toFixed(1)} ${(cxSec + bw / 2).toFixed(1)},${botY0.toFixed(1)}`
+        : `${(cxSec - bw / 2).toFixed(1)},${topY.toFixed(1)} ${(cxSec + bw / 2).toFixed(1)},${topY.toFixed(1)} ${cxSec},${botY0.toFixed(1)}`;
+      const clipId = `clip-qt-${uid}`;
+      const cutYpx0 = toY(cutYAbs);
+      const clipRectY = useAbove ? (topY - 2) : cutYpx0;
+      const clipRectH = useAbove ? Math.max(0, cutYpx0 - (topY - 2)) : Math.max(0, (botY0 + 2) - cutYpx0);
+      shapeSvg += `<polygon points="${pts}" fill="#1e293b" stroke="#64748b" stroke-width="2"/>`;
+      shadeSvg += `<clipPath id="${clipId}"><rect x="${(cxSec - bw / 2 - 4).toFixed(1)}" y="${clipRectY.toFixed(1)}" width="${(bw + 8).toFixed(1)}" height="${clipRectH.toFixed(1)}"/></clipPath>`;
+      shadeSvg += `<g clip-path="url(#${clipId})"><polygon points="${pts}" fill="rgba(245,158,11,0.28)"/><polygon points="${pts}" fill="url(#hatch-${uid})"/></g>`;
+    } else if (sec.type === 'circle' || sec.type === 'hollow_circle') {
       const roPx = (sec.H / 2) * scale;
       const cy = toY(sec.H / 2);
       const riPx = sec.type === 'hollow_circle' ? ((Number(sec.cfg.di) || 90) / 2) * scale : 0;
@@ -3323,9 +3532,14 @@ body.light-mode .formula-line {
       <line x1="${cxSec - halfMaxPx - 18}" y1="${cutYpx.toFixed(1)}" x2="${cxSec + halfMaxPx + 18}" y2="${cutYpx.toFixed(1)}" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4,3"/>
       <text x="${cxSec - halfMaxPx - 20}" y="${(Math.abs(cutYpx - naYpx) < 12 ? cutYpx + 15 : cutYpx + 4).toFixed(1)}" text-anchor="end" fill="#fbbf24" font-size="11" font-weight="700">Cut y=${fmt(res.clampedY, 1)}</text>
 
+      <!-- Datum (y = 0) & y-bar arrow -->
+      <line x1="26" y1="${toY(0).toFixed(1)}" x2="${(cxSec - halfMaxPx).toFixed(1)}" y2="${toY(0).toFixed(1)}" stroke="#3b82f6" stroke-width="1.5"/>
+      <text x="26" y="${(toY(0) + 13).toFixed(1)}" fill="#60a5fa" font-size="10" font-weight="700">Datum (y=0)</text>
+      <circle cx="${cxSec}" cy="${naYpx.toFixed(1)}" r="4.5" fill="#3b82f6" stroke="#f8fafc" stroke-width="1.5"/>
+
       <!-- Total Height dimension -->
       <line x1="28" y1="${toY(sec.H).toFixed(1)}" x2="28" y2="${toY(0).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" marker-start="url(#arr-muted-${uid})" marker-end="url(#arr-muted-${uid})"/>
-      <text x="22" y="${((toY(sec.H) + toY(0)) / 2).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-size="11" transform="rotate(-90 22 ${((toY(sec.H) + toY(0)) / 2).toFixed(1)})">H = ${fmt(sec.H, 0)} mm</text>
+      <text x="20" y="${((toY(sec.H) + toY(0)) / 2).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-size="11" transform="rotate(-90 20 ${((toY(sec.H) + toY(0)) / 2).toFixed(1)})">H = ${fmt(sec.H, 0)} mm</text>
 
       <!-- Shear Stress Profile -->
       <line x1="${profX0}" y1="${toY(sec.H) - 10}" x2="${profX0}" y2="${toY(0) + 10}" stroke="#94a3b8" stroke-width="1.8"/>
@@ -4020,10 +4234,10 @@ Output ONLY a single valid JSON object with this exact schema:
 
 EXACT PARAMS FORMAT FOR EACH MODULE / SKETCH TYPE:
 0a. "ch6_vmd": { "beamType": "simply_supported"|"cantilever_left", "L": <m>, "xA": <m>, "xB": <m>, "P": <kN down+>, "xP": <m>, "P2": <kN>, "xP2": <m>, "w1": <kN/m>, "w2": <kN/m>, "ws": <m>, "we": <m>, "M0": <kN·m CW+>, "xM": <m> }
-0b. "ch6_flexure": { "sectionType": "rect"|"circle"|"hollow_circle"|"ibeam"|"tbeam"|"box", "M": <kN·m +sagging>, "yQuery": <mm from NA>, "E": <GPa>, "Kt": <1>, plus dims in mm }
+0b. "ch6_flexure": { "sectionType": "rect"|"triangle"|"inv_triangle"|"circle"|"hollow_circle"|"ibeam"|"tbeam"|"box", "M": <kN·m +sagging causes compression at top & tension at bottom; -hogging causes tension at top & compression at bottom>, "yQuery": <mm from NA>, "E": <GPa>, "Kt": <1>, plus dims in mm: rect/triangle/inv_triangle(b,h), circle(d), hollow_circle(do,di), ibeam/tbeam(bf,tf,hw,tw), box(B,H,tw,tf) }
 0c. "ch6_unsym": { "b": <mm>, "h": <mm>, "M": <kN·m>, "theta": <deg from +z> }
 0d. "ch6_special": { "specialMode": "composite"|"rc"|"curved", "M": <kN·m>, composite(b1,h1,E1,b2,h2,E2), rc(b,d,As,Ec,Es), curved(cb,ri,ro) }
-1. "ch7_shear": { "sectionType": "rect"|"circle"|"hollow_circle"|"ibeam"|"tbeam"|"box", "V": <kN>, "yQuery": <mm from NA>, plus dims in mm: rect(b,h), circle(d), hollow_circle(do,di), ibeam/tbeam(bf,tf,hw,tw), box(B,H,tw,tf) }
+1. "ch7_shear": { "sectionType": "rect"|"triangle"|"inv_triangle"|"circle"|"hollow_circle"|"ibeam"|"tbeam"|"box", "V": <kN>, "yQuery": <mm from NA>, plus dims in mm: rect/triangle/inv_triangle(b,h), circle(d), hollow_circle(do,di), ibeam/tbeam(bf,tf,hw,tw), box(B,H,tw,tf) }
 2. "ch7_flow": { "sectionType": "ibeam"|"tbeam"|"box"|"rect", "V": <kN>, "nFasteners": <1 or 2>, "Fallow": <kN>, "spacing": <mm>, plus dims in mm }
 3. "ch7_center": { "b": <mm>, "h": <mm>, "tf": <mm>, "tw": <mm>, "V": <kN> }
 4. "ch8_pressure": { "vesselType": "cylinder"|"sphere", "p": <MPa>, "r": <mm>, "t": <mm>, "P_ext": <kN>, "T_ext": <kN·m>, "weldAngle": <deg> }
@@ -4036,11 +4250,20 @@ EXACT PARAMS FORMAT FOR EACH MODULE / SKETCH TYPE:
 11. "failure_envelope" (and module "ch10_failure"): { "matType": "ductile"|"brittle", "s1": <MPa>, "s2": <MPa>, "sY": <MPa>, "sUt": <MPa>, "sUc": <MPa> }
 
 IMPORTANT RULES:
-- ALWAYS include 1 to 3 helpful "sketches" that visually illustrate the solution! For example:
+- ALWAYS include 1 to 3 helpful "sketches" that visually match what the textbook asks!
+  - For ANY Ch. 6 bending/flexure problem (including triangular, T-beam, I-beam, rectangular, box, or circular cross-sections): ALWAYS use "type": "ch6_flexure" (with the exact sectionType, e.g. "triangle" for an upright triangle with base at bottom, "inv_triangle" for apex at bottom!) — this automatically sketches the cross-section with Datum (y=0), ȳ, Neutral Axis, c_top, c_bot, AND the full linear bending stress distribution! Do NOT substitute a bare 2D stress_element when the problem asks to sketch the bending stress distribution over the cross section!
+  - For a Ch. 6 V-M beam problem: include "ch6_vmd" (and "ch6_flexure" if bending stress is also asked!).
   - For a Ch. 9 problem: include "mohr_stress" AND "stress_element" (original + principal or rotated element!).
   - For a Ch. 8 Combined Loading problem: include "ch8_combined" (or "stress_element" for each requested point A, B) AND "mohr_stress" if principal stresses are asked!
   - For a Ch. 7 Shear / Shear Flow problem: include "ch7_shear" or "ch7_flow" or "ch7_center"!
   - For a Ch. 10 Rosette / Failure problem: include "rosette" + "mohr_strain" or "failure_envelope"!
+- WRITE COMPLETE, FULL, UNABRIDGED STEP-BY-STEP CALCULATIONS — NEVER skip intermediate steps or cut formulas short! For every single step:
+  1) State the general textbook formula first (e.g. \bar{y} = \frac{\Sigma \tilde{y} A}{\Sigma A}, I = \Sigma (\bar{I} + A d^2), \sigma = -\frac{M y}{I}),
+  2) Show explicit unit conversions (e.g. M = 50 kN·m = 50 × 10^6 N·mm),
+  3) Show full numeric substitution for EVERY piece/term,
+  4) Show the intermediate simplified fraction/sum, and
+  5) Conclude with the exact final value, SI unit, and Tension/Compression or direction label.
+- Use clean standard LaTeX in "equations" (like \frac{A}{B}, \bar{y}, \sigma_{\text{top}}, \sqrt{...}, \times 10^6) — our UI renders all fractions, overbars, roots, and subscripts cleanly as textbook math!
 - Verify all arithmetic twice! Convert all dimensions consistently to mm, forces to kN, moments/torques to kN·m, stresses to MPa, and strains to microstrain (10^-6) inside params.
 - Return ONLY pure valid JSON.`;
 
@@ -4268,6 +4491,177 @@ IMPORTANT RULES:
       .replace(/"/g, '&quot;');
   }
 
+  /**
+   * Zero-dependency textbook math renderer: converts LaTeX (\frac, \sqrt, \bar, \text,
+   * Greek letters, ^{...}, _{...}, etc.) and plain engineering formulas into crisp HTML math
+   * with stacked fractions, radicals, overbars, and clean wrapping.
+   */
+  function renderPrettyMath(raw) {
+    let s = String(raw ?? '').trim();
+    if (!s) return '';
+    // Strip outer $ or \[ \] delimiters if present
+    s = s.replace(/^\$\$|\$\$$/g, '').replace(/^\$|\$$/g, '').replace(/^\\\[|\\\]$/g, '').trim();
+
+    // Helper: parse balanced {...} starting at index pos (where s[pos] === '{')
+    function readBraced(str, pos) {
+      if (str[pos] !== '{') return null;
+      let depth = 0;
+      for (let i = pos; i < str.length; i++) {
+        if (str[i] === '{') depth++;
+        else if (str[i] === '}') {
+          depth--;
+          if (depth === 0) return { inner: str.slice(pos + 1, i), end: i + 1 };
+        }
+      }
+      return { inner: str.slice(pos + 1), end: str.length };
+    }
+
+    const SYMBOLS = {
+      sigma: 'σ', Sigma: 'Σ', tau: 'τ', varepsilon: 'ε', epsilon: 'ε',
+      gamma: 'γ', theta: 'θ', alpha: 'α', beta: 'β', delta: 'δ', Delta: 'Δ',
+      rho: 'ρ', nu: 'ν', pi: 'π', mu: 'μ', phi: 'φ', omega: 'ω', lambda: 'λ',
+      times: '×', cdot: '·', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥',
+      neq: '≠', approx: '≈', infty: '∞', in: '∈', deg: '°', circ: '°',
+      rightarrow: '→', to: '→', Rightarrow: '⇒', leftarrow: '←',
+      quad: '&nbsp;&nbsp;', qquad: '&nbsp;&nbsp;&nbsp;&nbsp;', ',': '&thinsp;', ';': '&ensp;',
+      sin: 'sin', cos: 'cos', tan: 'tan', ln: 'ln', log: 'log', max: 'max', min: 'min',
+      left: '', right: '', big: '', Big: '', bigg: '', Bigg: ''
+    };
+
+    function parseExpr(str) {
+      let out = '';
+      let i = 0;
+      while (i < str.length) {
+        const ch = str[i];
+
+        // LaTeX commands starting with \
+        if (ch === '\\') {
+          let j = i + 1;
+          if (j < str.length && !/[a-zA-Z]/.test(str[j])) {
+            const sym = str[j];
+            if (SYMBOLS[sym] !== undefined) out += SYMBOLS[sym];
+            else if (sym === ' ') out += '&nbsp;';
+            else if (sym === '{' || sym === '}' || sym === '%') out += escHtml(sym);
+            else out += escHtml(sym);
+            i = j + 1;
+            continue;
+          }
+          while (j < str.length && /[a-zA-Z]/.test(str[j])) j++;
+          const cmd = str.slice(i + 1, j);
+          i = j;
+          // Skip optional spaces before braced argument
+          const skipSp = () => { while (i < str.length && str[i] === ' ') i++; };
+
+          if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') {
+            skipSp();
+            const numB = readBraced(str, i);
+            if (numB) {
+              i = numB.end; skipSp();
+              const denB = readBraced(str, i);
+              if (denB) {
+                i = denB.end;
+                out += `<span class="m-frac"><span class="m-num">${parseExpr(numB.inner)}</span><span class="m-den">${parseExpr(denB.inner)}</span></span>`;
+                continue;
+              }
+            }
+          } else if (cmd === 'sqrt') {
+            skipSp();
+            const b = readBraced(str, i);
+            if (b) {
+              i = b.end;
+              out += `<span class="m-sqrt"><span class="m-rad">√</span><span class="m-rad-body">${parseExpr(b.inner)}</span></span>`;
+              continue;
+            }
+          } else if (cmd === 'bar' || cmd === 'overline') {
+            skipSp();
+            const b = readBraced(str, i);
+            if (b) {
+              i = b.end;
+              out += `<span class="m-bar">${parseExpr(b.inner)}</span>`;
+              continue;
+            }
+          } else if (cmd === 'tilde') {
+            skipSp();
+            const b = readBraced(str, i);
+            if (b) {
+              i = b.end;
+              out += `${parseExpr(b.inner)}&#771;`;
+              continue;
+            }
+          } else if (cmd === 'text' || cmd === 'mathrm' || cmd === 'mathbf' || cmd === 'textbf' || cmd === 'operatorname') {
+            skipSp();
+            const b = readBraced(str, i);
+            if (b) {
+              i = b.end;
+              const innerHtml = escHtml(b.inner);
+              out += cmd === 'mathbf' || cmd === 'textbf'
+                ? `<strong class="m-text">${innerHtml}</strong>`
+                : `<span class="m-text">${innerHtml}</span>`;
+              continue;
+            }
+          } else if (SYMBOLS[cmd] !== undefined) {
+            out += SYMBOLS[cmd];
+            continue;
+          } else {
+            out += escHtml(cmd);
+            continue;
+          }
+        }
+
+        // Subscripts: _{...} or _x
+        if (ch === '_') {
+          i++;
+          if (str[i] === '{') {
+            const b = readBraced(str, i);
+            i = b.end;
+            out += `<sub>${parseExpr(b.inner)}</sub>`;
+          } else {
+            // Read short identifier (e.g. _top, _bot, _max, _x, _1)
+            let k = i;
+            while (k < str.length && /[a-zA-Z0-9,']/.test(str[k])) k++;
+            if (k > i) {
+              out += `<sub>${escHtml(str.slice(i, k))}</sub>`;
+              i = k;
+            } else {
+              out += '_';
+            }
+          }
+          continue;
+        }
+
+        // Superscripts: ^{...} or ^2
+        if (ch === '^') {
+          i++;
+          if (str[i] === '{') {
+            const b = readBraced(str, i);
+            i = b.end;
+            out += `<sup>${parseExpr(b.inner)}</sup>`;
+          } else if (i < str.length) {
+            out += `<sup>${escHtml(str[i])}</sup>`;
+            i++;
+          }
+          continue;
+        }
+
+        // Unmatched braces just unwrap nicely
+        if (ch === '{' || ch === '}') { i++; continue; }
+
+        // Minus sign spacing
+        if (ch === '-' && str[i - 1] === ' ' && str[i + 1] === ' ') {
+          out += '−';
+          i++;
+          continue;
+        }
+
+        out += escHtml(ch);
+        i++;
+      }
+      return out;
+    }
+
+    return parseExpr(s);
+  }
+
   function renderKpis(containerId, items) {
     $(containerId).innerHTML = items.map(it => `
       <div class="kpi ${it.cls || ''}">
@@ -4283,7 +4677,7 @@ IMPORTANT RULES:
       <div class="step-card">
         <h4>${escHtml(st.title)}</h4>
         ${st.explanation ? `<p class="step-exp">${escHtml(st.explanation)}</p>` : ''}
-        ${(st.formulas || st.equations || []).map(f => `<div class="formula-line">${escHtml(f)}</div>`).join('')}
+        ${(st.formulas || st.equations || []).map(f => `<div class="formula-line">${renderPrettyMath(f)}</div>`).join('')}
       </div>
     `).join('');
   }
@@ -4308,6 +4702,14 @@ IMPORTANT RULES:
     rect: [
       { k: 'b', lbl: 'Width b (mm)', def: 100 },
       { k: 'h', lbl: 'Height h (mm)', def: 200 }
+    ],
+    triangle: [
+      { k: 'b', lbl: 'Base Width b (mm)', def: 300 },
+      { k: 'h', lbl: 'Total Height h (mm)', def: 300 }
+    ],
+    inv_triangle: [
+      { k: 'b', lbl: 'Top Width b (mm)', def: 300 },
+      { k: 'h', lbl: 'Total Height h (mm)', def: 300 }
     ],
     circle: [
       { k: 'd', lbl: 'Diameter d (mm)', def: 100 }
@@ -4793,7 +5195,7 @@ IMPORTANT RULES:
     const canAutoFill = data.autoFillModule && data.autoFillModule.module && data.autoFillModule.module !== 'none';
     const givenRows = (data.givenData || []).map(g => `
       <tr>
-        <td><strong>${escHtml(g.symbol)}</strong></td>
+        <td><strong>${renderPrettyMath(g.symbol)}</strong></td>
         <td>${escHtml(g.value)} ${escHtml(g.unit || '')}</td>
         <td style="color:var(--text-muted);">${escHtml(g.note || '')}</td>
       </tr>
@@ -4825,7 +5227,7 @@ IMPORTANT RULES:
       <div class="step-card">
         <h4>${escHtml(st.title)}</h4>
         ${st.explanation ? `<p class="step-exp">${escHtml(st.explanation)}</p>` : ''}
-        ${(st.equations || st.formulas || []).map(eq => `<div class="formula-line">${escHtml(eq)}</div>`).join('')}
+        ${(st.equations || st.formulas || []).map(eq => `<div class="formula-line">${renderPrettyMath(eq)}</div>`).join('')}
       </div>
     `).join('');
 
@@ -4870,6 +5272,24 @@ IMPORTANT RULES:
 
   // Instant built-in Hibbeler textbook demos (work 100% offline with no API key)
   const OFFLINE_DEMOS = {
+    ch6_triangle: {
+      chapter: '6', section: '6.4 The Flexure Formula (Prob. F6-10)',
+      problemTitle: 'Hibbeler Prob. F6-10: Triangular Beam Bending Stress Distribution',
+      problemSummary: 'If the triangular beam (base b = 300 mm, height h = 300 mm) is subjected to a bending moment M = 50 kN·m, determine the bending stresses at the top apex and bottom base and sketch the stress distribution.',
+      givenData: [
+        { symbol: 'M', value: '50', unit: 'kN·m', note: 'Positive sagging bending moment (top compression, bottom tension)' },
+        { symbol: 'b', value: '300', unit: 'mm', note: 'Base width (150 mm + 150 mm)' },
+        { symbol: 'h', value: '300', unit: 'mm', note: 'Total height of triangle' }
+      ],
+      finalAnswers: [
+        { label: 'Top Apex Stress σ_top', value: '−44.44 (C)', unit: 'MPa' },
+        { label: 'Bottom Base Stress σ_bot', value: '+22.22 (T)', unit: 'MPa' },
+        { label: 'Neutral Axis ȳ (from base)', value: '100', unit: 'mm' }
+      ],
+      steps: [],
+      autoFillModule: { module: 'ch6_flexure', params: { sectionType: 'triangle', M: 50, yQuery: 0, b: 300, h: 300, E: 200, Kt: 1 } },
+      sketches: [{ type: 'ch6_flexure', title: 'Triangular Cross-Section (Datum, ȳ, c_top, c_bot) & Linear Bending Stress Distribution', params: { sectionType: 'triangle', M: 50, yQuery: 0, b: 300, h: 300, E: 200, Kt: 1 } }]
+    },
     ch6_flexure: {
       chapter: '6', section: '6.4 The Flexure Formula',
       problemTitle: 'Hibbeler Ch. 6 Demo: T-Beam Maximum Bending Stresses',
@@ -5096,6 +5516,13 @@ IMPORTANT RULES:
         const d = OFFLINE_DEMOS[btn.dataset.demo];
         if (!d) return;
         // Ensure Demo Ch7 T-Beam exact numbers match solver dynamically
+        if (btn.dataset.demo === 'ch6_triangle') {
+          const r = S.solveCh6Flexure(d.autoFillModule.params);
+          d.finalAnswers[0].value = `${S.fmt(r.sigTop, 2)} (C)`;
+          d.finalAnswers[1].value = `+${S.fmt(r.sigBot, 2)} (T)`;
+          d.finalAnswers[2].value = `${S.fmt(r.sec.yBar, 1)}`;
+          d.steps = r.steps;
+        }
         if (btn.dataset.demo === 'ch6_flexure') {
           const r = S.solveCh6Flexure(d.autoFillModule.params);
           d.finalAnswers[0].value = S.fmt(r.sigTop, 2);
