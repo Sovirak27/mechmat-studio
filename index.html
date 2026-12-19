@@ -576,11 +576,16 @@ body.light-mode .m-text { color: #334155; }
           </div>
 
           <div class="field">
+            <label for="aiProviderSelect">Free AI Provider (High-Limit Free Options)</label>
+            <select id="aiProviderSelect"></select>
+          </div>
+
+          <div class="field">
             <label for="aiApiKey" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>Free Google Gemini API Key (saved locally)</span>
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:11px;">Get Free Key ↗</a>
+              <span id="aiKeyLabel">API Key (saved locally)</span>
+              <a id="aiKeyLink" href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-size:11px;">Get Free Key ↗</a>
             </label>
-            <input type="password" id="aiApiKey" placeholder="Paste your AIza... key here" />
+            <input type="password" id="aiApiKey" placeholder="Paste your free API key here" />
           </div>
 
           <button class="btn-primary btn-ai" id="btnAiAnalyze">✨ Analyze Picture, Solve &amp; Auto-Sketch</button>
@@ -4172,20 +4177,109 @@ body.light-mode .m-text { color: #334155; }
 
   const KEY_STORAGE = 'mechmat_gemini_api_key';
   const FALLBACK_KEY_STORAGE = '2dstt_gemini_api_key';
+  const PROVIDER_STORAGE = 'stt_ai_provider';
 
-  function getSavedApiKey() {
+  const PROVIDERS = [
+    {
+      id: 'mistral',
+      name: '🔥 Mistral AI Free (~2,000/day · Best Limit)',
+      short: 'Mistral AI',
+      keyStorage: 'stt_mistral_api_key',
+      keyUrl: 'https://console.mistral.ai/api-keys',
+      placeholder: 'Paste free Mistral API key',
+      endpoint: 'https://api.mistral.ai/v1/chat/completions',
+      models: ['mistral-small-latest', 'pixtral-12b-2409', 'pixtral-large-latest', 'mistral-medium-latest']
+    },
+    {
+      id: 'github',
+      name: '🐙 GitHub Models Free (GPT-4o · Your GitHub)',
+      short: 'GitHub Models',
+      keyStorage: 'stt_github_api_key',
+      keyUrl: 'https://github.com/settings/tokens',
+      placeholder: 'Paste GitHub token (ghp_... or github_pat_...)',
+      endpoint: 'https://models.inference.ai.azure.com/chat/completions',
+      models: ['gpt-4o-mini', 'gpt-4o', 'Llama-3.2-90B-Vision-Instruct']
+    },
+    {
+      id: 'openrouter',
+      name: '🌐 OpenRouter Free (50/day · Free Vision)',
+      short: 'OpenRouter',
+      keyStorage: 'stt_openrouter_api_key',
+      keyUrl: 'https://openrouter.ai/keys',
+      placeholder: 'Paste OpenRouter key (sk-or-...)',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      models: ['qwen/qwen2.5-vl-72b-instruct:free', 'google/gemma-3-27b-it:free', 'mistralai/mistral-small-3.1-24b-instruct:free', 'meta-llama/llama-4-scout:free']
+    },
+    {
+      id: 'gemini',
+      name: '✨ Google Gemini Free (20/day per model)',
+      short: 'Google Gemini',
+      keyStorage: KEY_STORAGE,
+      keyUrl: 'https://aistudio.google.com/apikey',
+      placeholder: 'Paste Gemini key (AIza...)',
+      endpoint: '',
+      models: ['gemini-2.5-flash', 'gemini-3.0-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest']
+    },
+    {
+      id: 'groq',
+      name: '⚡ Groq Free (100/day · Ultra-Fast)',
+      short: 'Groq',
+      keyStorage: 'stt_groq_api_key',
+      keyUrl: 'https://console.groq.com/keys',
+      placeholder: 'Paste Groq key (gsk_...)',
+      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+      models: ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']
+    }
+  ];
+
+  function detectProviderFromKey(key, fallbackId) {
+    const k = (key || '').trim();
+    if (/^AIza/i.test(k)) return 'gemini';
+    if (/^sk-or-/i.test(k)) return 'openrouter';
+    if (/^gsk_/i.test(k)) return 'groq';
+    if (/^(ghp_|github_pat_)/i.test(k)) return 'github';
+    return fallbackId || 'mistral';
+  }
+
+  function getSavedProvider() {
     try {
-      return localStorage.getItem(KEY_STORAGE) || localStorage.getItem(FALLBACK_KEY_STORAGE) || '';
+      const p = localStorage.getItem(PROVIDER_STORAGE);
+      if (p && PROVIDERS.some(x => x.id === p)) return p;
+      if (getSavedApiKey('gemini')) return 'gemini';
+      return 'mistral';
+    } catch (e) { return 'mistral'; }
+  }
+
+  function saveProvider(pid) {
+    try { localStorage.setItem(PROVIDER_STORAGE, pid); } catch (e) {}
+  }
+
+  function getSavedApiKey(providerId) {
+    const pid = providerId || getSavedProvider();
+    const prov = PROVIDERS.find(p => p.id === pid) || PROVIDERS[0];
+    try {
+      const val = localStorage.getItem(prov.keyStorage) || '';
+      if (val) return val;
+      if (pid === 'gemini') return localStorage.getItem(FALLBACK_KEY_STORAGE) || '';
+      return '';
     } catch (e) {
       return '';
     }
   }
 
-  function saveApiKey(key) {
+  function saveApiKey(key, providerId) {
+    const k = (key || '').trim();
+    const pid = k ? detectProviderFromKey(k, providerId || getSavedProvider()) : (providerId || getSavedProvider());
+    const prov = PROVIDERS.find(p => p.id === pid) || PROVIDERS[0];
     try {
-      if (key && key.trim()) localStorage.setItem(KEY_STORAGE, key.trim());
-      else localStorage.removeItem(KEY_STORAGE);
+      if (k) {
+        localStorage.setItem(prov.keyStorage, k);
+        localStorage.setItem(PROVIDER_STORAGE, pid);
+      } else {
+        localStorage.removeItem(prov.keyStorage);
+      }
     } catch (e) {}
+    return pid;
   }
 
   const SYSTEM_PROMPT = `You are an expert university professor of Mechanics of Materials (R.C. Hibbeler, "Mechanics of Materials in SI Units", 10th Edition) specializing in Chapters 6, 7, 8, 9, and 10:
@@ -4267,23 +4361,90 @@ IMPORTANT RULES:
 - Verify all arithmetic twice! Convert all dimensions consistently to mm, forces to kN, moments/torques to kN·m, stresses to MPa, and strains to microstrain (10^-6) inside params.
 - Return ONLY pure valid JSON.`;
 
-  async function analyzeExercisePhoto(dataUrl, userNote, apiKey, onStatus) {
-    const key = (apiKey || '').trim();
-    if (!key) {
-      throw new Error('Please paste your free Google Gemini API key first (click "Get Free Key").');
+  function parseJsonFromAiText(text) {
+    const cleaned = String(text || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    if (!cleaned) return null;
+    try { return JSON.parse(cleaned); } catch (e) {}
+    const fb = cleaned.indexOf('{'), lb = cleaned.lastIndexOf('}');
+    if (fb >= 0 && lb > fb) {
+      try { return JSON.parse(cleaned.slice(fb, lb + 1)); } catch (e2) {}
     }
-    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl || '');
-    if (!match) {
-      throw new Error('Please upload, drag-and-drop, or paste (Ctrl+V) an exercise photo first.');
+    return null;
+  }
+
+  async function callOpenAiCompatibleVision(prov, key, fullPrompt, dataUrl, onStatus) {
+    let modelsToTry = [...prov.models];
+    if (prov.id === 'openrouter') {
+      try {
+        const mr = await fetch('https://openrouter.ai/api/v1/models');
+        if (mr.ok) {
+          const mj = await mr.json();
+          const liveFree = (mj.data || [])
+            .filter(m => String(m.id || '').endsWith(':free') && Array.isArray(m.architecture?.input_modalities) && m.architecture.input_modalities.includes('image'))
+            .map(m => m.id);
+          if (liveFree.length > 0) modelsToTry = Array.from(new Set([...liveFree.slice(0, 6), ...modelsToTry]));
+        }
+      } catch (e) {}
     }
-    const mimeType = match[1];
-    const base64Data = match[2];
 
-    const fullPrompt = userNote && userNote.trim()
-      ? `${SYSTEM_PROMPT}\n\nUSER ADDITIONAL QUESTION / INSTRUCTION:\n${userNote.trim()}`
-      : SYSTEM_PROMPT;
+    let lastErr = null;
+    for (let i = 0; i < modelsToTry.length; i++) {
+      const modelName = modelsToTry[i];
+      if (onStatus) {
+        onStatus(i === 0
+          ? `🤖 Solving with ${prov.short} (${modelName})…`
+          : `⏳ Switching ${prov.short} model to ${modelName}…`);
+      }
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 32000) : null;
+      let resp;
+      try {
+        const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` };
+        if (prov.id === 'openrouter') {
+          headers['HTTP-Referer'] = window.location.href;
+          headers['X-Title'] = 'MechMat Studio';
+        }
+        const bodyObj = {
+          model: modelName,
+          temperature: 0.1,
+          max_tokens: 4096,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: fullPrompt },
+              { type: 'image_url', image_url: { url: dataUrl } }
+            ]
+          }]
+        };
+        if (prov.id === 'mistral' || prov.id === 'github') bodyObj.response_format = { type: 'json_object' };
+        resp = await fetch(prov.endpoint, {
+          method: 'POST', headers, signal: ctrl ? ctrl.signal : undefined, body: JSON.stringify(bodyObj)
+        });
+      } catch (fetchErr) {
+        if (timer) clearTimeout(timer);
+        lastErr = new Error(`${prov.short} (${modelName}): ${fetchErr?.name === 'AbortError' ? 'Timed out (32s)' : (fetchErr?.message || 'Network error')}`);
+        continue;
+      }
+      if (timer) clearTimeout(timer);
 
-    // Dynamically discover active Gemini models (future-proof across Gemini 2.5 / 3.0 / newer)
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const msg = json?.error?.message || json?.message || `HTTP ${resp.status}`;
+        const isAuth = resp.status === 401 || (resp.status === 403 && /unauthorized|invalid|token|key/i.test(msg));
+        if (isAuth) throw new Error(`${prov.short} API Key Error: ${msg}`);
+        lastErr = new Error(`${prov.short} (${modelName}): ${msg}`);
+        continue;
+      }
+      const content = json?.choices?.[0]?.message?.content;
+      const text = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content || '');
+      const parsed = parseJsonFromAiText(text);
+      if (parsed) return { ok: true, data: parsed, modelUsed: `${prov.short} · ${modelName}` };
+      lastErr = new Error(`${prov.short} (${modelName}): Non-JSON response`);
+    }
+    throw lastErr || new Error(`${prov.short} could not complete this request.`);
+  }
+
+  async function callGeminiVision(key, fullPrompt, mimeType, base64Data, onStatus) {
     let modelsToTry = ['gemini-2.5-flash', 'gemini-3.0-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest'];
     try {
       const listResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
@@ -4297,7 +4458,6 @@ IMPORTANT RULES:
             !/embedding|tts|imagen|veo|audio|aqa|bisheng|robotics|computer-use|lite-preview-02/i.test(m.name || '')
           )
           .map(m => String(m.name).replace(/^models\//, ''));
-
         if (available.length > 0) {
           const scoreModel = name => {
             let s = 0;
@@ -4311,100 +4471,111 @@ IMPORTANT RULES:
             return s;
           };
           available.sort((a, b) => scoreModel(b) - scoreModel(a));
-          modelsToTry = Array.from(new Set([...available.slice(0, 8), ...modelsToTry]));
+          modelsToTry = Array.from(new Set([...available, ...modelsToTry]));
         }
       }
     } catch (e) {}
 
     const sleep = ms => new Promise(res => setTimeout(res, ms));
-
     const tryModel = async modelName => {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(key)}`;
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: fullPrompt },
-              { inline_data: { mime_type: mimeType, data: base64Data } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json'
-          }
-        })
-      });
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 28000) : null;
+      let resp;
+      try {
+        resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl ? ctrl.signal : undefined,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: fullPrompt }, { inline_data: { mime_type: mimeType, data: base64Data } }] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 8192, responseMimeType: 'application/json' }
+          })
+        });
+      } catch (fetchErr) {
+        if (timer) clearTimeout(timer);
+        if (fetchErr && fetchErr.name === 'AbortError') return { ok: false, retryable: true, status: 504, msg: 'Timed out after 28s' };
+        return { ok: false, retryable: true, status: 0, msg: fetchErr?.message || 'Network error' };
+      }
+      if (timer) clearTimeout(timer);
 
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         const msg = json?.error?.message || `HTTP ${resp.status}`;
         const isAuthError = (resp.status === 400 || resp.status === 401 || resp.status === 403) &&
           /api key|invalid|permission|denied|unauthorized|forbidden/i.test(msg);
-        if (isAuthError) {
-          throw new Error(`Gemini API Key Error: ${msg}`);
-        }
-        const isRetryable =
-          resp.status === 404 || resp.status === 429 || resp.status >= 500 ||
+        if (isAuthError) throw new Error(`Gemini API Key Error: ${msg}`);
+        const isRetryable = resp.status === 404 || resp.status === 429 || resp.status >= 500 ||
           /not found|no longer available|deprecated|not supported|high demand|overloaded|unavailable|resource_exhausted|quota|try again/i.test(msg);
         return { ok: false, retryable: isRetryable, status: resp.status, msg };
       }
-
-      const text = json?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-      if (!text.trim()) {
-        return { ok: false, retryable: true, status: 200, msg: 'Empty AI response' };
-      }
-
-      const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-      let parsed;
-      try {
-        parsed = JSON.parse(cleaned);
-      } catch (e) {
-        const firstBrace = cleaned.indexOf('{');
-        const lastBrace = cleaned.lastIndexOf('}');
-        if (firstBrace >= 0 && lastBrace > firstBrace) {
-          parsed = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
-        } else {
-          return { ok: false, retryable: true, status: 200, msg: 'Non-JSON AI response' };
-        }
-      }
-
-      return { ok: true, data: parsed, modelUsed: modelName };
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string');
+      const text = (answerParts.length > 0 ? answerParts : parts).map(p => p.text || '').join('\n');
+      const parsed = parseJsonFromAiText(text);
+      if (parsed) return { ok: true, data: parsed, modelUsed: `Gemini · ${modelName}` };
+      return { ok: false, retryable: true, status: 200, msg: 'Malformed JSON AI response' };
     };
 
     let lastErr = null;
     const busyModels = [];
-
+    let quotaHitCount = 0;
     for (let i = 0; i < modelsToTry.length; i++) {
       const modelName = modelsToTry[i];
-      if (onStatus) {
-        onStatus(i === 0
-          ? `🤖 Analyzing exercise picture with ${modelName}…`
-          : `⏳ Previous model busy — switching automatically to ${modelName}…`);
-      }
+      if (onStatus) onStatus(i === 0 ? `🤖 Analyzing with Gemini (${modelName})…` : `⏳ Switching Gemini model to ${modelName}…`);
       const res = await tryModel(modelName);
       if (res.ok) return res;
-
-      lastErr = new Error(`Gemini API Error (${modelName}): ${res.msg}`);
-      if (res.status === 429 || res.status >= 500 || /high demand|overloaded|unavailable/i.test(res.msg)) {
-        busyModels.push(modelName);
-      }
+      lastErr = new Error(`Gemini (${modelName}): ${res.msg}`);
+      if (/per day|daily|quota exceeded|resource_exhausted/i.test(res.msg || '')) quotaHitCount++;
+      else if (res.status === 429 || res.status >= 500 || /high demand|overloaded|unavailable/i.test(res.msg)) busyModels.push(modelName);
       if (!res.retryable) throw lastErr;
     }
-
     if (busyModels.length > 0) {
-      if (onStatus) onStatus('⏳ Google AI servers busy — retrying automatically in 2 seconds…');
       await sleep(1500);
       for (const modelName of busyModels.slice(0, 2)) {
-        if (onStatus) onStatus(`🔄 Retrying with ${modelName}…`);
         const res = await tryModel(modelName);
         if (res.ok) return res;
-        lastErr = new Error(`Gemini API Error (${modelName}): ${res.msg}`);
+        lastErr = new Error(`Gemini (${modelName}): ${res.msg}`);
       }
     }
+    if (quotaHitCount > 0 && busyModels.length === 0) {
+      throw new Error('Google Gemini daily free limit (20/day) reached! Switch AI Provider above to "Mistral AI Free (~2,000/day)", "GitHub Models Free (GPT-4o)", or "OpenRouter Free".');
+    }
+    throw lastErr || new Error('Google Gemini servers are temporarily busy.');
+  }
 
-    throw lastErr || new Error('Google Gemini servers are temporarily busy. Please click Analyze again in a few seconds.');
+  async function analyzeExercisePhoto(dataUrl, userNote, apiKey, onStatus, providerId) {
+    const key = (apiKey || '').trim();
+    if (!key) throw new Error('Please paste your free API key first (Mistral ~2,000/day, GitHub Models, OpenRouter, or Gemini).');
+    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl || '');
+    if (!match) throw new Error('Please upload, drag-and-drop, or paste (Ctrl+V) an exercise photo first.');
+    const mimeType = match[1];
+    const base64Data = match[2];
+    const fullPrompt = userNote && userNote.trim()
+      ? `${SYSTEM_PROMPT}\n\nUSER ADDITIONAL QUESTION / INSTRUCTION:\n${userNote.trim()}`
+      : SYSTEM_PROMPT;
+
+    const activePid = detectProviderFromKey(key, providerId || getSavedProvider());
+    const queue = [{ pid: activePid, key }];
+    for (const p of PROVIDERS) {
+      if (p.id === activePid) continue;
+      const otherKey = getSavedApiKey(p.id);
+      if (otherKey && otherKey.trim()) queue.push({ pid: p.id, key: otherKey.trim() });
+    }
+
+    let firstErr = null;
+    for (let q = 0; q < queue.length; q++) {
+      const item = queue[q];
+      const prov = PROVIDERS.find(p => p.id === item.pid) || PROVIDERS[0];
+      if (q > 0 && onStatus) onStatus(`🔄 Switching to backup free provider ${prov.short}…`);
+      try {
+        if (item.pid === 'gemini') return await callGeminiVision(item.key, fullPrompt, mimeType, base64Data, onStatus);
+        return await callOpenAiCompatibleVision(prov, item.key, fullPrompt, dataUrl, onStatus);
+      } catch (err) {
+        if (!firstErr) firstErr = err;
+      }
+    }
+    throw firstErr || new Error('Could not reach AI provider.');
   }
 
   /**
@@ -4456,6 +4627,10 @@ IMPORTANT RULES:
   }
 
   global.MechMatAI = {
+    PROVIDERS,
+    detectProviderFromKey,
+    getSavedProvider,
+    saveProvider,
     getSavedApiKey,
     saveApiKey,
     analyzeExercisePhoto,
@@ -5226,7 +5401,7 @@ IMPORTANT RULES:
     const stepsHtml = (data.steps || []).map(st => `
       <div class="step-card">
         <h4>${escHtml(st.title)}</h4>
-        ${st.explanation ? `<p class="step-exp">${escHtml(st.explanation)}</p>` : ''}
+        ${st.explanation ? `<p class="step-exp">${renderPrettyMath(st.explanation)}</p>` : ''}
         ${(st.equations || st.formulas || []).map(eq => `<div class="formula-line">${renderPrettyMath(eq)}</div>`).join('')}
       </div>
     `).join('');
@@ -5466,9 +5641,29 @@ IMPORTANT RULES:
     });
     $('btnPrint').addEventListener('click', () => window.print());
 
-    // AI Picture Scanner wiring
-    $('aiApiKey').value = AI.getSavedApiKey();
-    $('aiApiKey').addEventListener('change', () => AI.saveApiKey($('aiApiKey').value));
+    // AI Picture Scanner multi-provider wiring
+    function syncAiProviderUi() {
+      const pid = AI.getSavedProvider();
+      const prov = AI.PROVIDERS.find(p => p.id === pid) || AI.PROVIDERS[0];
+      const sel = $('aiProviderSelect');
+      if (sel) {
+        sel.innerHTML = AI.PROVIDERS.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${p.name}${AI.getSavedApiKey(p.id) ? ' ✓' : ''}</option>`).join('');
+      }
+      const keyVal = AI.getSavedApiKey(pid);
+      $('aiApiKey').value = keyVal;
+      $('aiApiKey').placeholder = prov.placeholder;
+      if ($('aiKeyLabel')) $('aiKeyLabel').textContent = `${prov.short} Key ${keyVal ? '(Saved ✓)' : '(saved locally)'}`;
+      if ($('aiKeyLink')) $('aiKeyLink').href = prov.keyUrl;
+    }
+    syncAiProviderUi();
+    $('aiProviderSelect')?.addEventListener('change', e => {
+      AI.saveProvider(e.target.value);
+      syncAiProviderUi();
+    });
+    $('aiApiKey').addEventListener('change', () => {
+      AI.saveApiKey($('aiApiKey').value, $('aiProviderSelect')?.value);
+      syncAiProviderUi();
+    });
 
     const dz = $('aiDropzone');
     dz.addEventListener('click', () => $('aiFileInput').click());
@@ -5494,13 +5689,15 @@ IMPORTANT RULES:
     });
 
     $('btnAiAnalyze').addEventListener('click', async () => {
+      const pidSel = $('aiProviderSelect')?.value || AI.getSavedProvider();
       const key = $('aiApiKey').value.trim();
-      AI.saveApiKey(key);
+      const activePid = AI.saveApiKey(key, pidSel);
+      syncAiProviderUi();
       const btn = $('btnAiAnalyze');
       btn.disabled = true;
       setAiStatus('🤖 Starting AI exercise analysis…', 'info');
       try {
-        const res = await AI.analyzeExercisePhoto(uploadedImageDataUrl, $('aiUserNote').value, key, msg => setAiStatus(msg, 'info'));
+        const res = await AI.analyzeExercisePhoto(uploadedImageDataUrl, $('aiUserNote').value, key, msg => setAiStatus(msg, 'info'), activePid);
         setAiStatus(`✅ Solved using ${res.modelUsed}! Scroll right to see answers, auto-sketches & full calculation method.`, 'success');
         renderAiSolution(res.data, res.modelUsed);
       } catch (err) {
